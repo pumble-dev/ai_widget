@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OnlyMonster AI Widget - Chat Interface</title>
+    <style>
+        /* --- СТИЛИ ИНТЕРФЕЙСА ЧАТА (БЕЗ ИЗМЕНЕНИЙ) --- */
+        @import url('https://fonts.googleapis.com/css2?family=SF+Pro+Display:wght@400;500;600&display=swap');
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #e5e5ea; height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .chat-window { width: 100%; max-width: 700px; height: 90vh; max-height: 850px; background: white; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,0.15); display: flex; flex-direction: column; overflow: hidden; }
+        .chat-header { text-align: center; padding: 15px; border-bottom: 1px solid #e5e5ea; font-weight: 600; color: #1c1c1e; }
+        .messages-area { flex-grow: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; }
+        .message { display: flex; margin-bottom: 15px; max-width: 75%; }
+        .message-bubble { padding: 12px 16px; border-radius: 22px; line-height: 1.5; position: relative; }
+        .message-bubble .meta { font-size: 11px; color: inherit; opacity: 0.7; margin-top: 4px; text-align: right; }
+        .message-bubble .translate-link { font-size: 12px; color: #007aff; cursor: pointer; display: block; margin-bottom: 5px; }
+        .message.incoming { align-self: flex-start; }
+        .message.incoming .message-bubble { background-color: #e9e9eb; color: #1c1c1e; border-bottom-left-radius: 5px; }
+        .message.incoming .message-bubble .meta { color: #6d6d72; }
+        .message.outgoing { align-self: flex-end; }
+        .message.outgoing .message-bubble { background-color: #007aff; color: white; border-bottom-right-radius: 5px; }
+        .new-messages-separator { display: flex; align-items: center; text-align: center; margin: 20px 0; font-size: 12px; color: #007aff; }
+        .new-messages-separator::before, .new-messages-separator::after { content: ''; flex: 1; border-bottom: 1px solid #007aff; }
+        .new-messages-separator:not(:empty)::before { margin-right: .5em; }
+        .new-messages-separator:not(:empty)::after { margin-left: .5em; }
+        .input-area { padding: 10px 15px; border-top: 1px solid #e5e5ea; background: #f7f7f7; }
+        .chat-input { width: 100%; padding: 12px 16px; border: 1px solid #d1d1d6; border-radius: 12px; font-size: 16px; resize: none; background: white; }
+        .chat-input:focus { outline: none; border-color: #007aff; }
+
+        /* --- СТИЛИ ДЛЯ AI WIDGET --- */
+        .ai-widget { position: fixed; bottom: 250px; right: 150px; background: rgba(30, 30, 30, 0.95); -webkit-backdrop-filter: blur(10px); border-radius: 24px; padding: 8px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 8px 32px rgba(0,0,0,0.3); transition: all 0.3s ease; z-index: 1000; cursor: move; user-select: none; width: auto; }
+        .ai-widget.dragging { cursor: grabbing; transform: scale(1.05); }
+        .ai-widget.expanded { align-items: stretch; padding: 16px; gap: 12px; width: 350px; }
+        .widget-row { display: flex; align-items: center; gap: 8px; }
+        .ai-widget.expanded .widget-row { flex-wrap: wrap; }
+        .widget-btn-group { display: flex; align-items: center; border-radius: 16px; overflow: hidden; transition: all 0.2s ease; }
+        .widget-btn-group:hover { transform: translateY(-1px); box-shadow: 0 4px 8px rgba(0,0,0,0.2); }
+        .widget-btn-group.suggestions { background: linear-gradient(45deg, #ff6b6b, #ee5a24); }
+        .widget-btn-group.magic-translate { background: linear-gradient(45deg, #667eea, #764ba2); }
+        .widget-btn-group.translate { background: linear-gradient(45deg, #00b894, #00cec9); }
+        .main-action { background: transparent; border: none; color: white; padding: 8px 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; flex-grow: 1; transition: background 0.2s; white-space: nowrap; }
+        .main-action:hover { background: rgba(255,255,255,0.1); }
+        .main-action .emoji { font-size: 16px; }
+        .dropdown-trigger { background: transparent; border: none; color: white; padding: 8px 8px; cursor: pointer; border-left: 1px solid rgba(255,255,255,0.2); transition: background 0.2s; }
+        .dropdown-trigger:hover { background: rgba(255,255,255,0.15); }
+        .icon-btn { background: rgba(255, 255, 255, 0.15); border: none; border-radius: 50%; width: 40px; height: 40px; color: white; cursor: pointer; transition: all 0.2s ease; font-size: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .icon-btn:hover { background: rgba(255, 255, 255, 0.25); }
+        .dropdown { position: absolute; top: 100%; right: 0; background: rgba(30, 30, 30, 0.95); backdrop-filter: blur(10px); border-radius: 12px; padding: 8px; margin-top: 8px; min-width: 180px; opacity: 0; visibility: hidden; transform: translateY(-10px); transition: all 0.2s ease; z-index: 1001; }
+        .dropdown.show { opacity: 1; visibility: visible; transform: translateY(0); }
+        .dropdown-item { padding: 8px 12px; color: white; font-size: 14px; cursor: pointer; border-radius: 8px; transition: background 0.2s ease; display: flex; align-items: center; gap: 8px; }
+        .dropdown-item:hover { background: rgba(255, 255, 255, 0.1); }
+        .settings-toggle .icon { color: transparent; font-style: normal; }
+        .settings-toggle.active .icon { color: white; }
+        .hidden-feature { display: none !important; }
+        .generated-content { background: rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 12px; margin-top: 8px; border: 1px solid rgba(255, 255, 255, 0.2); display: none; }
+        .generated-content.show { display: block; animation: fadeIn 0.3s ease; }
+        .generated-item { background: rgba(255, 255, 255, 0.1); border-radius: 8px; padding: 12px; cursor: pointer; transition: all 0.2s ease; border: 1px solid transparent; }
+        .generated-item:hover { background: rgba(255, 255, 255, 0.2); border-color: rgba(255, 255, 255, 0.3); }
+        .generated-text { color: white; font-size: 14px; line-height: 1.4; margin-bottom: 6px; }
+        .generated-translation { color: rgba(255, 255, 255, 0.7); font-size: 12px; font-style: italic; }
+        .loading { display: flex; align-items: center; gap: 8px; color: rgba(255, 255, 255, 0.8); font-size: 14px; }
+        .spinner { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, 0.3); border-top: 2px solid white; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .clear-btn { background: rgba(255, 87, 87, 0.2); border: 1px solid rgba(255, 87, 87, 0.3); color: #ff5757; padding: 6px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 8px; cursor: pointer; transition: all 0.2s ease; }
+        .clear-btn:hover { background: rgba(255, 87, 87, 0.3); }
+
+        .ai-widget.collapsed { width: 56px; height: 56px; padding: 0; cursor: pointer; align-items: center; justify-content: center; }
+        .ai-widget.collapsed:before { content: "✨"; font-size: 24px; }
+        .ai-widget.collapsed .widget-row, .ai-widget.collapsed .generated-content { display: none; }
+
+        /* --- СТИЛИ ДЛЯ ВСТРОЕННОГО РЕЖИМА --- */
+        .ai-widget.embedded {
+            position: relative; width: 100%; bottom: auto; right: auto; left: auto; top: auto;
+            margin-bottom: 12px; background: #f0f0f5; backdrop-filter: none;
+            border: 1px solid #e5e5ea; box-shadow: none; cursor: default; padding: 12px;
+        }
+        .ai-widget.embedded .widget-btn-group { box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .ai-widget.embedded .main-action,
+        .ai-widget.embedded .dropdown-trigger,
+        .ai-widget.embedded .icon-btn { color: #333; }
+        .ai-widget.embedded .icon-btn { background: rgba(0, 0, 0, 0.05); }
+        .ai-widget.embedded .icon-btn:hover { background: rgba(0, 0, 0, 0.1); }
+        .ai-widget.embedded .main-action:hover,
+        .ai-widget.embedded .dropdown-trigger:hover { background: rgba(0,0,0,0.05); }
+        .ai-widget.embedded .generated-content { background: rgba(0, 0, 0, 0.05); border-color: rgba(0, 0, 0, 0.1); }
+        .ai-widget.embedded .generated-text, .ai-widget.embedded .loading { color: #333; }
+        .ai-widget.embedded .generated-translation { color: #6d6d72; }
+        .ai-widget.embedded .spinner { border-color: rgba(0, 0, 0, 0.2); border-top-color: #333; }
+        .ai-widget.embedded #collapseBtn { display: none; }
+
+        /* ИСПРАВЛЕНИЕ #2: Дропдауны открываются вверх во встроенном режиме */
+        .ai-widget.embedded .dropdown {
+            top: auto;
+            bottom: 100%; /* Позиционируем относительно низа родителя */
+            margin-top: 0;
+            margin-bottom: 8px; /* Отступ снизу */
+            transform: translateY(10px); /* Начальное состояние для анимации "всплытия" */
+            background: #f0f0f5;
+            border: 1px solid #e5e5ea;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            backdrop-filter: none;
+        }
+        .ai-widget.embedded .dropdown-item { color: #333; }
+        .ai-widget.embedded .dropdown-item:hover { background: rgba(0,0,0,0.05); }
+        .ai-widget.embedded .dropdown.show {
+            transform: translateY(0); /* Финальное состояние анимации */
+        }
+    </style>
+</head>
+<body>
+    
+    <div class="chat-window">
+       <div class="chat-header">Madison</div>
+        <div class="messages-area">
+            <div class="message outgoing"> <div class="message-bubble"> AquariusAlex heyуоо <div class="meta">7:27 pm</div> </div> </div>
+            <div class="message incoming"> <div class="message-bubble"> yo you can just say Alex if it's to much <div class="meta">7:28 pm</div> </div> </div>
+            <div class="message incoming"> <div class="message-bubble"> <span class="translate-link">文A Translate</span> Madison would you like a 🍆 Pic? <div class="meta">4:24 am</div> </div> </div>
+            <div class="message outgoing"> <div class="message-bubble"> 123 <div class="meta">2:01 pm</div> </div> </div>
+            <div class="message incoming"> <div class="message-bubble"> <span class="translate-link">文A Translate</span> Is that a yes? <div class="meta">2:01 pm</div> </div> </div>
+            <div class="new-messages-separator">New messages</div>
+            <div class="message incoming"> <div class="message-bubble"> <span class="translate-link">文A Translate</span> Don't be shy baby I will gladly share anything <div class="meta">4:06 pm</div> </div> </div>
+        </div>
+        <div class="input-area" id="inputArea">
+            <textarea class="chat-input" id="chatInput" placeholder="Type a message..." rows="1"></textarea>
+        </div>
+    </div>
+
+    <div class="ai-widget" id="aiWidget">
+        <div class="widget-row">
+            <div style="position: relative;">
+                <div class="widget-btn-group suggestions" data-action="suggestions">
+                    <button class="main-action"><span class="emoji">✨</span><span class="text"></span></button>
+                    <button class="dropdown-trigger">▾</button>
+                </div>
+                <div class="dropdown" id="suggestionsDropdown"><div class="dropdown-item" data-option="quick-reply">Quick Reply</div><div class="dropdown-item" data-option="engage">Engage</div><div class="dropdown-item" data-option="upsell">Upsell</div><div class="dropdown-item" data-option="playful">Playful</div></div>
+            </div>
+            <div style="position: relative;">
+                <div class="widget-btn-group magic-translate" data-action="magic-translate">
+                    <button class="main-action"><span class="emoji">🪄</span><span class="text"></span></button>
+                    <button class="dropdown-trigger">▾</button>
+                </div>
+                <div class="dropdown" id="magicDropdown"><div class="dropdown-item" data-option="casual">Casual</div><div class="dropdown-item" data-option="flirt">Flirt</div><div class="dropdown-item" data-option="dominant">Dominant</div></div>
+            </div>
+            <div style="position: relative;">
+                <div class="widget-btn-group translate" data-action="translate">
+                    <button class="main-action"><span class="emoji">🌐</span><span class="text"></span></button>
+                    <button class="dropdown-trigger">▾</button>
+                </div>
+                <div class="dropdown" id="translateDropdown"><div class="dropdown-item" data-option="english">English</div><div class="dropdown-item" data-option="spanish">Spanish</div><div class="dropdown-item" data-option="french">French</div><div class="dropdown-item" data-option="german">German</div></div>
+            </div>
+            <button class="icon-btn" id="dockBtn">⚓</button>
+            <div style="position: relative;">
+                <button class="icon-btn" id="settingsBtn">⚙️</button>
+                <div class="dropdown" id="settingsDropdown"><div class="dropdown-item settings-toggle" data-toggle="suggestions"><i class="icon">✔️</i> Suggestions</div><div class="dropdown-item settings-toggle" data-toggle="magic-translate"><i class="icon">✔️</i> Magic Translate</div><div class="dropdown-item settings-toggle" data-toggle="translate"><i class="icon">✔️</i> Translate</div></div>
+            </div>
+            <button class="icon-btn" id="collapseBtn">›</button>
+        </div>
+        <div class="generated-content" id="generatedContent">
+            <div class="loading" id="loadingState"><div class="spinner"></div>Generating...</div>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const aiWidget = document.getElementById('aiWidget');
+            const collapseBtn = document.getElementById('collapseBtn');
+            const chatInput = document.getElementById('chatInput');
+            const generatedContent = document.getElementById('generatedContent');
+            const loadingState = document.getElementById('loadingState');
+            const settingsBtn = document.getElementById('settingsBtn');
+
+            const dockBtn = document.getElementById('dockBtn');
+            const inputArea = document.getElementById('inputArea');
+            const originalParent = aiWidget.parentNode;
+            let isEmbedded = false;
+
+            let isDragging = false;
+            let wasDragged = false; 
+            
+            const featureVisibility = { suggestions: true, 'magic-translate': true, translate: true };
+            const selectedOptions = { suggestions: { current: 'quick-reply', text: 'Quick Reply' }, 'magic-translate': { current: 'casual', text: 'Casual' }, translate: { current: 'english', text: 'English' } };
+            const mockContent = { 'quick-reply': { text: "Thanks for sharing! What's next? 😊", translation: "Спасибо, что поделился! Что дальше? 😊" }, 'engage': { text: "That's so interesting! Tell me more about that 💭", translation: "Это так интересно! Расскажи мне больше об этом 💭" }, 'upsell': { text: "Want to see something special? Check my premium content 🔥", translation: "Хочешь увидеть что-то особенное? Загляни в мой премиум контент 🔥" }, 'playful': { text: "Hehe, you're so cute! What are you up to? 😜", translation: "Хехе, ты такой милый! Чем занимаешься? 😜" }, 'casual': { text: "Hey! Hope you're having a great day!", translation: "Привет! Надеюсь, у тебя отличный день!" }, 'flirt': { text: "Hey sexy... been thinking about you all day 😘", translation: "Привет, сексуальный... думала о тебе весь день 😘" }, 'dominant': { text: "You know what I want from you right now... 🔥", translation: "Ты знаешь, что я хочу от тебя прямо сейчас... 🔥" } };
+
+            dockBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                toggleDocking();
+            });
+
+            function toggleDocking() {
+                isEmbedded = !isEmbedded;
+                aiWidget.classList.toggle('embedded', isEmbedded);
+
+                if (isEmbedded) {
+                    // ИСПРАВЛЕНИЕ #1: Сбрасываем инлайновые стили перед закреплением
+                    aiWidget.style.right = '';
+                    aiWidget.style.bottom = '';
+                    aiWidget.style.left = '';
+                    aiWidget.style.top = '';
+                    aiWidget.style.transform = ''; // Также сбрасываем transform от перетаскивания
+
+                    inputArea.insertBefore(aiWidget, chatInput);
+                    aiWidget.classList.remove('collapsed');
+                    showWidget();
+                    collapseBtn.style.display = 'none';
+                    dockBtn.innerHTML = '↗️';
+                } else {
+                    originalParent.appendChild(aiWidget);
+                    collapseBtn.style.display = 'flex';
+                    dockBtn.innerHTML = '⚓';
+                    aiWidget.style.right = '50px';
+                    aiWidget.style.bottom = '150px';
+                }
+            }
+
+            collapseBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                aiWidget.classList.add('collapsed');
+                hideWidget();
+            });
+
+            function ensureInBounds() {
+                if (isEmbedded) return;
+                const rect = aiWidget.getBoundingClientRect();
+                const viewportWidth = window.innerWidth;
+                const viewportHeight = window.innerHeight;
+                let newLeft = rect.left;
+                let newTop = rect.top;
+                if (rect.right > viewportWidth) { newLeft = viewportWidth - rect.width - 10; }
+                if (rect.bottom > viewportHeight) { newTop = viewportHeight - rect.height - 10; }
+                if (rect.left < 0) { newLeft = 10; }
+                if (rect.top < 0) { newTop = 10; }
+                aiWidget.style.left = `${newLeft}px`;
+                aiWidget.style.top = `${newTop}px`;
+                aiWidget.style.right = 'auto';
+                aiWidget.style.bottom = 'auto';
+            }
+
+            let startX, startY, startLeft, startTop;
+            aiWidget.addEventListener('mousedown', (e) => {
+                if (isEmbedded || (!aiWidget.classList.contains('collapsed') && e.target.closest('button'))) return;
+                
+                isDragging = true;
+                wasDragged = false; 
+                aiWidget.classList.add('dragging');
+                
+                startX = e.clientX;
+                startY = e.clientY;
+                const rect = aiWidget.getBoundingClientRect();
+                startLeft = rect.left;
+                startTop = rect.top;
+                
+                document.addEventListener('mousemove', drag);
+                document.addEventListener('mouseup', stopDrag);
+                e.preventDefault();
+            });
+
+            function drag(e) {
+                if (!isDragging) return;
+                wasDragged = true; 
+                const deltaX = e.clientX - startX;
+                const deltaY = e.clientY - startY;
+                aiWidget.style.left = (startLeft + deltaX) + 'px';
+                aiWidget.style.top = (startTop + deltaY) + 'px';
+                aiWidget.style.right = 'auto';
+                aiWidget.style.bottom = 'auto';
+            }
+
+            function stopDrag(e) {
+                isDragging = false;
+                aiWidget.classList.remove('dragging');
+                document.removeEventListener('mousemove', drag);
+                document.removeEventListener('mouseup', stopDrag);
+                ensureInBounds(); // Проверяем границы после перетаскивания
+                if (!wasDragged && aiWidget.classList.contains('collapsed')) {
+                    aiWidget.classList.remove('collapsed');
+                    ensureInBounds();
+                }
+            }
+
+            function initializeButtonLabels() { document.querySelectorAll('.widget-btn-group').forEach(group => { const action = group.dataset.action; const textEl = group.querySelector('.main-action .text'); if (action && selectedOptions[action] && textEl) { textEl.textContent = selectedOptions[action].text; } }); }
+            document.querySelectorAll('.widget-btn-group').forEach(group => {
+                const action = group.dataset.action;
+                const mainActionBtn = group.querySelector('.main-action');
+                const dropdownTriggerBtn = group.querySelector('.dropdown-trigger');
+                const dropdown = group.parentElement.querySelector('.dropdown');
+                mainActionBtn.addEventListener('click', (e) => { e.stopPropagation(); const currentOption = selectedOptions[action].current; if (action === 'suggestions') { generateSuggestions(currentOption); } else if (action === 'magic-translate') { const inputText = chatInput.value.trim(); if (inputText) { generateMagicTranslate(currentOption, inputText); } else { alert('Please enter some text for Magic Translate'); } } else if (action === 'translate') { const inputText = chatInput.value.trim(); if (inputText) { generateTranslate(currentOption, inputText); } else { alert('Please enter some text for Translation'); } } });
+                dropdownTriggerBtn.addEventListener('click', (e) => { e.stopPropagation(); document.querySelectorAll('.dropdown').forEach(d => { if (d !== dropdown) d.classList.remove('show'); }); dropdown.classList.toggle('show'); });
+            });
+            document.querySelectorAll('.dropdown-item:not(.settings-toggle)').forEach(item => { item.addEventListener('click', (e) => { e.stopPropagation(); const dropdown = item.closest('.dropdown'); const group = dropdown.parentElement.querySelector('.widget-btn-group'); const action = group.dataset.action; const option = item.dataset.option; selectedOptions[action].current = option; selectedOptions[action].text = item.textContent; group.querySelector('.main-action .text').textContent = item.textContent; dropdown.classList.remove('show'); }); });
+            
+            settingsBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const settingsDropdown = document.getElementById('settingsDropdown');
+                document.querySelectorAll('.dropdown').forEach(d => {
+                    if (d.id !== 'settingsDropdown') d.classList.remove('show');
+                });
+                settingsDropdown.classList.toggle('show');
+            });
+            
+            document.querySelectorAll('.settings-toggle').forEach(toggle => {
+                toggle.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const feature = toggle.dataset.toggle;
+                    featureVisibility[feature] = !featureVisibility[feature];
+                    document.querySelector(`.widget-btn-group[data-action="${feature}"]`).classList.toggle('hidden-feature', !featureVisibility[feature]);
+                    toggle.classList.toggle('active', featureVisibility[feature]);
+                });
+            });
+
+            function initializeFeatureVisibility() { for (const feature in featureVisibility) { const isVisible = featureVisibility[feature]; document.querySelector(`.widget-btn-group[data-action="${feature}"]`).classList.toggle('hidden-feature', !isVisible); document.querySelector(`.settings-toggle[data-toggle="${feature}"]`).classList.toggle('active', isVisible); } }
+            
+            function generateSuggestions(type) { if (aiWidget.classList.contains('collapsed') && !isEmbedded) return; showWidget(); showLoading(); chatInput.value = ''; setTimeout(() => { hideLoading(); showGeneratedItem(mockContent[type]); }, 1000); }
+            function generateMagicTranslate(type, inputText) { if (aiWidget.classList.contains('collapsed') && !isEmbedded) return; showWidget(); showLoading(); setTimeout(() => { hideLoading(); const enhanced = enhanceText(inputText, type); showGeneratedItem(enhanced); }, 1500); }
+            function generateTranslate(language, inputText) { if (aiWidget.classList.contains('collapsed') && !isEmbedded) return; showWidget(); showLoading(); setTimeout(() => { hideLoading(); const translated = translateText(inputText, language); showGeneratedItem(translated); }, 1000); }
+            function enhanceText(text, style) { const enhancements = { casual: { text: `Hey! ${text} Hope you're doing well!`, translation: `Привет! ${text} Надеюсь, у тебя все хорошо!` }, flirt: { text: `${text} 😘 You're on my mind...`, translation: `${text} 😘 Ты у меня в мыслях...` }, dominant: { text: `${text} You know what I expect from you... 🔥`, translation: `${text} Ты знаешь, чего я от тебя жду... 🔥` } }; return enhancements[style]; }
+            function translateText(text, language) { const translations = { english: { text: `Hello! ${text}`, translation: `Привет! ${text}` }, spanish: { text: `¡Hola! ${text}`, translation: `Привет! ${text}` }, french: { text: `Salut! ${text}`, translation: `Привет! ${text}` }, german: { text: `Hallo! ${text}`, translation: `Привет! ${text}` } }; return translations[language]; }
+            function showWidget() { aiWidget.classList.add('expanded'); }
+            function hideWidget() { if(isEmbedded) return; aiWidget.classList.remove('expanded'); generatedContent.classList.remove('show'); document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('show')); }
+            function showLoading() { aiWidget.classList.add('show'); generatedContent.classList.add('show'); loadingState.style.display = 'flex'; }
+            function hideLoading() { loadingState.style.display = 'none'; }
+            function showGeneratedItem(item) {
+                const existingItems = generatedContent.querySelectorAll('.generated-item, .clear-btn');
+                existingItems.forEach(item => item.remove());
+                const clearBtn = document.createElement('button');
+                clearBtn.className = 'clear-btn';
+                clearBtn.textContent = '✕ Clear';
+                clearBtn.onclick = () => { if (!isEmbedded) hideWidget(); else { generatedContent.classList.remove('show'); } };
+                generatedContent.appendChild(clearBtn);
+                const itemEl = document.createElement('div');
+                itemEl.className = 'generated-item';
+                itemEl.innerHTML = `<div class="generated-text">${item.text}</div><div class="generated-translation">${item.translation}</div>`;
+                itemEl.addEventListener('click', () => { chatInput.value = item.text; chatInput.focus(); if (!isEmbedded) { hideWidget(); } else { generatedContent.classList.remove('show'); } });
+                generatedContent.appendChild(itemEl);
+            }
+            document.addEventListener('click', (e) => { if (!aiWidget.contains(e.target)) { document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('show')); if (aiWidget.classList.contains('expanded') && !aiWidget.classList.contains('collapsed') && !isEmbedded) { setTimeout(() => { if (!aiWidget.matches(':hover')) { hideWidget(); } }, 100); } } });
+
+            initializeButtonLabels();
+            initializeFeatureVisibility();
+        });
+    </script>
+</body>
+</html>
